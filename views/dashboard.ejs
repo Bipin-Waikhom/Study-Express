@@ -1,0 +1,36 @@
+<%- include("partials/header") %>
+
+<div class="card dashboard-card">
+  <h1>Dashboard</h1>
+  <p>Welcome, <strong><%= user.name %></strong>.</p>
+  <p>Your email is <strong><%= user.email %></strong>.</p>
+
+  <div class="dashboard-meta">
+    <div>
+      <span>Role</span>
+      <strong><%= user.role %></strong>
+    </div>
+
+    <div>
+      <span>Joined</span>
+      <strong><%= user.createdAt.toDateString() %></strong>
+    </div>
+  </div>
+
+  <div class="dashboard-actions">
+    <a href="/profile" class="btn">Manage Profile</a>
+    <a href="/courses" class="btn btn-secondary">Browse Courses</a>
+  </div>
+
+  <div class="info-box">
+    <h2>What happened behind the scenes?</h2>
+    <ul>
+      <li>The browser sent the cookie to the server.</li>
+      <li>The server verified the JWT.</li>
+      <li>The user was loaded from MongoDB.</li>
+      <li>The protected dashboard was rendered.</li>
+    </ul>
+  </div>
+</div>
+
+<%- include("partials/footer") %>

@@ -1,0 +1,36 @@
+<%- include("partials/header") %>
+
+<section class="course-hero">
+  <div>
+    <span class="course-badge">API Documentation</span>
+    <h1>Backend API Docs</h1>
+    <p>OpenAPI-style route summary generated from a local JSON document.</p>
+  </div>
+
+  <a href="/api/docs.json" class="btn">Open JSON</a>
+</section>
+
+<section class="course-table-card">
+  <table>
+    <thead>
+      <tr>
+        <th>Method</th>
+        <th>Path</th>
+        <th>Summary</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% Object.entries(apiDocs.paths).forEach(([routePath, methods]) => { %>
+        <% Object.entries(methods).forEach(([method, config]) => { %>
+          <tr>
+            <td><strong><%= method.toUpperCase() %></strong></td>
+            <td><%= routePath %></td>
+            <td><%= config.summary %></td>
+          </tr>
+        <% }) %>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<%- include("partials/footer") %>

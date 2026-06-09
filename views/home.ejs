@@ -1,0 +1,1757 @@
+<%- include("partials/header") %>
+
+<%
+  const courseTopics = [
+    {
+      category: "Foundation",
+      file: "package.json",
+      title: "Project Setup and Packages",
+      goal: "Turn a plain folder into an Express backend project with scripts and dependencies.",
+      code: [
+        "{",
+        '  "name": "express-auth-class",',
+        '  "main": "server.js",',
+        '  "scripts": {',
+        '    "start": "node server.js",',
+        '    "dev": "nodemon server.js",',
+        '    "create-admin": "node scripts/createAdmin.js"',
+        "  },",
+        '  "dependencies": {',
+        '    "bcryptjs": "^3.0.2",',
+        '    "cookie-parser": "^1.4.7",',
+        '    "dotenv": "^16.4.7",',
+        '    "ejs": "^3.1.10",',
+        '    "express": "^5.1.0",',
+        '    "jsonwebtoken": "^9.0.2",',
+        '    "mongoose": "^9.6.1"',
+        "  }",
+        "}",
+      ].join("\n"),
+      how: "The project starts from npm. Scripts give students repeatable commands, while dependencies give Express the backend tools needed for rendering, database access, cookies, password hashing, and JWT authentication.",
+      why: "A real backend should not be one large file. This package setup makes the app runnable, teachable, and ready for professional folder separation.",
+      live: "Run npm run dev to start the project with nodemon during class.",
+    },
+    {
+      category: "Foundation",
+      file: ".env",
+      title: "Environment Variables",
+      goal: "Move secrets and environment-specific values out of source code.",
+      code: [
+        "PORT=5000",
+        "MONGO_URI=mongodb://127.0.0.1:27017/express_auth_class",
+        "JWT_SECRET=replace_with_a_long_secret",
+        "NODE_ENV=development",
+      ].join("\n"),
+      how: "dotenv loads these values into process.env. The app can then read process.env.PORT, process.env.MONGO_URI, and process.env.JWT_SECRET without hardcoding them.",
+      why: "Database URLs and JWT secrets are configuration, not application logic. Keeping them in .env prevents accidental exposure and makes the same code work locally and in production.",
+      live: "Change PORT in .env, restart the server, and show students that the app moves to the new port.",
+    },
+    {
+      category: "Foundation",
+      file: "config/db.js",
+      title: "MongoDB Connection",
+      goal: "Connect Express to MongoDB using Mongoose before accepting requests.",
+      code: [
+        'const mongoose = require("mongoose");',
+        "",
+        "const connectDB = async () => {",
+        "  const conn = await mongoose.connect(process.env.MONGO_URI);",
+        "  console.log(`MongoDB Connected: ${conn.connection.host}`);",
+        "};",
+        "",
+        "module.exports = connectDB;",
+      ].join("\n"),
+      how: "mongoose.connect opens the database connection. The function is exported so server.js can call it before app.listen.",
+      why: "The app depends on MongoDB for users and courses. Starting the server only after the DB connects avoids accepting requests that cannot be completed.",
+      live: "Stop MongoDB and start the server to show the connection failure, then start MongoDB and run again.",
+    },
+    {
+      category: "Express Core",
+      file: "server.js",
+      title: "Server Entry Point",
+      goal: "Keep server startup separate from Express configuration.",
+      code: [
+        'const app = require("./app");',
+        'const connectDB = require("./config/db");',
+        "",
+        "const PORT = process.env.PORT || 5000;",
+        "",
+        "connectDB()",
+        "  .then(() => {",
+        "    app.listen(PORT, () => {",
+        "      console.log(`Server running on http://localhost:${PORT}`);",
+        "    });",
+        "  })",
+        "  .catch((error) => {",
+        "    console.error(`Database connection failed: ${error.message}`);",
+        "    process.exit(1);",
+        "  });",
+      ].join("\n"),
+      how: "server.js imports the configured app, connects to MongoDB, then starts listening for browser requests.",
+      why: "This separation keeps app.js reusable for testing and keeps startup logic focused in one place.",
+      live: "Ask students which line starts the HTTP server and which line starts the database connection.",
+    },
+    {
+      category: "Express Core",
+      file: "app.js",
+      title: "Express App Configuration",
+      goal: "Wire together rendering, static assets, body parsing, cookies, routes, and errors.",
+      code: [
+        'require("dotenv").config();',
+        "",
+        'const path = require("path");',
+        'const express = require("express");',
+        'const cookieParser = require("cookie-parser");',
+        "",
+        'const authRoutes = require("./routes/authRoutes");',
+        'const apiAuthRoutes = require("./routes/apiAuthRoutes");',
+        'const apiCourseRoutes = require("./routes/apiCourseRoutes");',
+        'const coursePageRoutes = require("./routes/coursePageRoutes");',
+        "",
+        'const { loadUser } = require("./middleware/authMiddleware");',
+        'const { notFound, errorHandler } = require("./middleware/errorMiddleware");',
+        "",
+        "const app = express();",
+        "",
+        'app.set("view engine", "ejs");',
+        'app.set("views", path.join(__dirname, "views"));',
+        "",
+        'app.use(express.static(path.join(__dirname, "public")));',
+        "app.use(express.urlencoded({ extended: false }));",
+        "app.use(express.json());",
+        "app.use(cookieParser());",
+        "",
+        "app.use(loadUser);",
+        "",
+        'app.use("/api/auth", apiAuthRoutes);',
+        'app.use("/api/courses", apiCourseRoutes);',
+        "app.use(coursePageRoutes);",
+        'app.use("/", authRoutes);',
+        "",
+        "app.use(notFound);",
+        "app.use(errorHandler);",
+        "",
+        "module.exports = app;",
+      ].join("\n"),
+      how: "Requests pass through middleware from top to bottom. Static files are served first, body data is parsed, cookies are read, the current user is loaded, routes run, and finally errors are handled.",
+      why: "Order matters in Express. Body parsers must run before controllers read req.body. cookieParser must run before auth middleware reads req.cookies. Error handlers must be last.",
+      live: "Temporarily move app.use(loadUser) below routes and show that EJS navbar no longer knows the logged-in user during route handling.",
+    },
+    {
+      category: "Routing",
+      file: "routes/authRoutes.js",
+      title: "Page Routes",
+      goal: "Map URLs and HTTP methods to controller functions.",
+      code: [
+        'const express = require("express");',
+        "",
+        "const {",
+        "  getHome,",
+        "  getRegister,",
+        "  registerUser,",
+        "  getLogin,",
+        "  loginUser,",
+        "  getDashboard,",
+        "  getProfile,",
+        "  updateProfile,",
+        "  updatePassword,",
+        "  logoutUser,",
+        '} = require("../controllers/authController");',
+        "",
+        'const { protect, requireGuest } = require("../middleware/authMiddleware");',
+        "",
+        "const router = express.Router();",
+        "",
+        'router.get("/", getHome);',
+        'router.get("/register", requireGuest, getRegister);',
+        'router.post("/register", requireGuest, registerUser);',
+        'router.get("/login", requireGuest, getLogin);',
+        'router.post("/login", requireGuest, loginUser);',
+        'router.get("/dashboard", protect, getDashboard);',
+        'router.get("/profile", protect, getProfile);',
+        'router.post("/profile", protect, updateProfile);',
+        'router.post("/profile/password", protect, updatePassword);',
+        'router.post("/logout", protect, logoutUser);',
+        "",
+        "module.exports = router;",
+      ].join("\n"),
+      how: "The router defines the public contract of the app. GET routes render pages. POST routes receive form submissions. Middleware like protect runs before the controller.",
+      why: "Keeping routes small makes the app readable. Routes should say where the request goes, not contain all the business logic.",
+      live: "Open /dashboard while logged out and show protect redirecting to /login.",
+    },
+    {
+      category: "Rendering",
+      file: "views/partials/header.ejs",
+      title: "EJS Partials and Logged-In Navigation",
+      goal: "Render different navbar links based on authentication state.",
+      code: [
+        "<" + "% if (user) { %" + ">",
+        '  <a href="/dashboard">Dashboard</a>',
+        '  <a href="/profile">Profile</a>',
+        "",
+        "  <" + '% if (user.role === "admin") { %' + ">",
+        '    <a href="/my-courses">Manage Courses</a>',
+        '    <a href="/courses/new">Create Course</a>',
+        "  <" + "% } %" + ">",
+        "",
+        '  <form action="/logout" method="POST">',
+        '    <button type="submit">Logout</button>',
+        "  </form>",
+        "<" + "% } else { %" + ">",
+        '  <a href="/login">Login</a>',
+        '  <a href="/register">Register</a>',
+        "<" + "% } %" + ">",
+      ].join("\n"),
+      how: "loadUser sets res.locals.user. EJS can then read user inside any template without each controller passing it manually.",
+      why: "This connects middleware to rendering. The backend decides what the browser should see based on verified authentication state.",
+      live: "Login and logout while watching the navbar change.",
+    },
+    {
+      category: "Rendering",
+      file: "views/register.ejs",
+      title: "HTML Form Rendering",
+      goal: "Render a backend-powered registration form with old input and error messages.",
+      code: [
+        '<form action="/register" method="POST" class="form">',
+        '  <input type="text" name="name" value="' + "<" + "%= old.name || '' %" + ">" + '">',
+        '  <input type="email" name="email" value="' + "<" + "%= old.email || '' %" + ">" + '">',
+        '  <input type="password" name="password">',
+        '  <button type="submit" class="btn full">Register</button>',
+        "</form>",
+        "",
+        "<" + "% if (error) { %" + ">",
+        '  <div class="alert">' + "<" + "%= error %" + ">" + "</div>",
+        "<" + "% } %" + ">",
+      ].join("\n"),
+      how: "The form submits to POST /register. If validation fails, the controller renders the same EJS page with an error and old safe values.",
+      why: "This is server-rendered UX. The backend validates data and sends back HTML with useful feedback.",
+      live: "Submit an empty form and show the controller rendering the error without losing name/email values.",
+    },
+    {
+      category: "Models",
+      file: "models/User.js",
+      title: "User Schema and Validation",
+      goal: "Create a MongoDB user structure with validation rules.",
+      code: [
+        'const mongoose = require("mongoose");',
+        'const bcrypt = require("bcryptjs");',
+        "",
+        "const userSchema = new mongoose.Schema(",
+        "  {",
+        "    name: { type: String, required: true, trim: true },",
+        "    email: {",
+        "      type: String,",
+        "      required: true,",
+        "      unique: true,",
+        "      lowercase: true,",
+        "      trim: true,",
+        "    },",
+        "    password: {",
+        "      type: String,",
+        "      required: true,",
+        "      minlength: 6,",
+        "      select: false,",
+        "    },",
+        '    role: { type: String, enum: ["student", "admin"], default: "student" },',
+        "  },",
+        "  { timestamps: true }",
+        ");",
+        "",
+        'const User = mongoose.model("User", userSchema);',
+        "module.exports = User;",
+      ].join("\n"),
+      how: "Mongoose uses the schema to validate user documents before writing them to MongoDB.",
+      why: "Validation belongs close to the data. Even if a controller forgets a check, the model still protects the database from invalid documents.",
+      live: "Try saving a user without email and show the Mongoose validation error.",
+    },
+    {
+      category: "Authentication",
+      file: "models/User.js",
+      title: "Password Hashing",
+      goal: "Store password hashes instead of plain passwords.",
+      code: [
+        'userSchema.pre("save", async function () {',
+        '  if (!this.isModified("password")) {',
+        "    return;",
+        "  }",
+        "",
+        "  const salt = await bcrypt.genSalt(10);",
+        "  this.password = await bcrypt.hash(this.password, salt);",
+        "});",
+        "",
+        "userSchema.methods.matchPassword = async function (enteredPassword) {",
+        "  return bcrypt.compare(enteredPassword, this.password);",
+        "};",
+      ].join("\n"),
+      how: "The pre-save hook runs before MongoDB stores the document. If password changed, bcrypt creates a salted hash. matchPassword compares login input with the stored hash.",
+      why: "A backend should never store plain passwords. If the database leaks, hashes reduce the damage.",
+      live: "Register a user, inspect MongoDB, and show that the password is not readable.",
+    },
+    {
+      category: "Authentication",
+      file: "utils/generateToken.js",
+      title: "JWT Creation",
+      goal: "Create a signed token after login or registration.",
+      code: [
+        'const jwt = require("jsonwebtoken");',
+        "",
+        "const generateToken = (userId) => {",
+        "  return jwt.sign({ userId }, process.env.JWT_SECRET, {",
+        '    expiresIn: "7d",',
+        "  });",
+        "};",
+        "",
+        "module.exports = generateToken;",
+      ].join("\n"),
+      how: "jwt.sign creates a token containing the user ID. The secret signs it, and expiresIn limits how long it remains valid.",
+      why: "The token lets the server identify the user on future requests without logging in again.",
+      live: "Login, inspect browser cookies, and show the token exists but is HTTP-only.",
+    },
+    {
+      category: "Authentication",
+      file: "controllers/authController.js",
+      title: "Register Controller",
+      goal: "Validate form data, create a user, create a token, and log the user in.",
+      code: [
+        "const registerUser = async (req, res, next) => {",
+        "  try {",
+        "    const name = req.body.name?.trim();",
+        "    const email = req.body.email?.trim().toLowerCase();",
+        "    const password = req.body.password;",
+        "",
+        "    if (!name || !email || !password) {",
+        '      return res.status(400).render("register", {',
+        '        title: "Register",',
+        '        error: "All fields are required",',
+        "        old: { name, email },",
+        "      });",
+        "    }",
+        "",
+        "    const existingUser = await User.findOne({ email });",
+        "",
+        "    if (existingUser) {",
+        '      return res.status(400).render("register", {',
+        '        title: "Register",',
+        '        error: "Email is already registered",',
+        "        old: { name, email },",
+        "      });",
+        "    }",
+        "",
+        "    const user = await User.create({ name, email, password });",
+        "    const token = generateToken(user._id);",
+        "",
+        '    res.cookie("token", token, cookieOptions);',
+        '    res.redirect("/dashboard");',
+        "  } catch (error) {",
+        "    next(error);",
+        "  }",
+        "};",
+      ].join("\n"),
+      how: "The controller reads req.body, validates fields, checks duplicate email, creates the user, generates a JWT, stores it as a cookie, then redirects.",
+      why: "Registration is not only database insertion. A real app usually logs the user in immediately after successful registration.",
+      live: "Register a new account and show the redirect to /dashboard.",
+    },
+    {
+      category: "Authentication",
+      file: "controllers/authController.js",
+      title: "Login Controller",
+      goal: "Verify credentials and create an authenticated session cookie.",
+      code: [
+        "const loginUser = async (req, res, next) => {",
+        "  try {",
+        "    const email = req.body.email?.trim().toLowerCase();",
+        "    const password = req.body.password;",
+        "",
+        "    const user = await User.findOne({ email }).select(\"+password\");",
+        "",
+        "    if (!user) {",
+        '      return res.status(401).render("login", {',
+        '        title: "Login",',
+        '        error: "Invalid email or password",',
+        "        old: { email },",
+        "      });",
+        "    }",
+        "",
+        "    const isMatch = await user.matchPassword(password);",
+        "",
+        "    if (!isMatch) {",
+        '      return res.status(401).render("login", {',
+        '        title: "Login",',
+        '        error: "Invalid email or password",',
+        "        old: { email },",
+        "      });",
+        "    }",
+        "",
+        "    const token = generateToken(user._id);",
+        '    res.cookie("token", token, cookieOptions);',
+        '    res.redirect("/dashboard");',
+        "  } catch (error) {",
+        "    next(error);",
+        "  }",
+        "};",
+      ].join("\n"),
+      how: "Login fetches the user by email and explicitly selects the hidden password field. bcrypt compares the entered password with the stored hash.",
+      why: "The error message is the same for missing user and wrong password so attackers cannot easily discover registered emails.",
+      live: "Try a wrong password and show that MongoDB is queried but the token is not issued.",
+    },
+    {
+      category: "Middleware",
+      file: "middleware/authMiddleware.js",
+      title: "loadUser Middleware",
+      goal: "Convert a token cookie into req.user for every request.",
+      code: [
+        "const loadUser = async (req, res, next) => {",
+        "  try {",
+        "    const token = req.cookies.token;",
+        "",
+        "    req.user = null;",
+        "    res.locals.user = null;",
+        "",
+        "    if (!token) {",
+        "      return next();",
+        "    }",
+        "",
+        "    const decoded = jwt.verify(token, process.env.JWT_SECRET);",
+        "    const user = await User.findById(decoded.userId);",
+        "",
+        "    if (!user) {",
+        '      res.clearCookie("token");',
+        "      return next();",
+        "    }",
+        "",
+        "    req.user = user;",
+        "    res.locals.user = user;",
+        "",
+        "    next();",
+        "  } catch (error) {",
+        "    req.user = null;",
+        "    res.locals.user = null;",
+        '    res.clearCookie("token");',
+        "    next();",
+        "  }",
+        "};",
+      ].join("\n"),
+      how: "The middleware reads the cookie, verifies the JWT, loads the user document, and attaches it to the request and EJS locals.",
+      why: "Controllers should not repeat token verification. Middleware centralizes that work once for every request.",
+      live: "Delete the token cookie in the browser and refresh /dashboard to see protect redirect.",
+    },
+    {
+      category: "Middleware",
+      file: "middleware/authMiddleware.js",
+      title: "Protected and Guest Routes",
+      goal: "Control which users can access which pages.",
+      code: [
+        "const protect = (req, res, next) => {",
+        "  if (!req.user) {",
+        '    return res.redirect("/login");',
+        "  }",
+        "",
+        "  next();",
+        "};",
+        "",
+        "const requireGuest = (req, res, next) => {",
+        "  if (req.user) {",
+        '    return res.redirect("/dashboard");',
+        "  }",
+        "",
+        "  next();",
+        "};",
+      ].join("\n"),
+      how: "protect checks for req.user. If it does not exist, the request stops and redirects. requireGuest does the opposite for login/register.",
+      why: "Authentication is not complete until private pages are actually blocked.",
+      live: "Visit /login while logged in and show requireGuest redirecting to /dashboard.",
+    },
+    {
+      category: "Authentication",
+      file: "controllers/authController.js",
+      title: "Profile Update",
+      goal: "Let the logged-in user update name and email safely.",
+      code: [
+        "const updateProfile = async (req, res, next) => {",
+        "  try {",
+        "    const name = req.body.name?.trim();",
+        "    const email = req.body.email?.trim().toLowerCase();",
+        "",
+        "    const existingUser = await User.findOne({",
+        "      email,",
+        "      _id: { $ne: req.user._id },",
+        "    });",
+        "",
+        "    if (existingUser) {",
+        '      return res.status(400).render("profile", {',
+        '        title: "Profile",',
+        '        error: "Email is already used by another account",',
+        "        success: null,",
+        "        old: { name, email },",
+        "      });",
+        "    }",
+        "",
+        "    req.user.name = name;",
+        "    req.user.email = email;",
+        "    await req.user.save();",
+        "",
+        "    res.locals.user = req.user;",
+        "",
+        '    res.render("profile", {',
+        '      title: "Profile",',
+        "      error: null,",
+        '      success: "Profile updated successfully",',
+        "      old: { name: req.user.name, email: req.user.email },",
+        "    });",
+        "  } catch (error) {",
+        "    next(error);",
+        "  }",
+        "};",
+      ].join("\n"),
+      how: "The route is protected, so req.user is already loaded. The query checks whether another user owns the submitted email before saving.",
+      why: "This teaches authenticated updates and uniqueness checks using $ne, which means not equal to the current user's ID.",
+      live: "Change the profile name and show the navbar/dashboard reflecting the updated value.",
+    },
+    {
+      category: "Authentication",
+      file: "controllers/authController.js",
+      title: "Password Change",
+      goal: "Verify the old password before saving a new hashed password.",
+      code: [
+        "const updatePassword = async (req, res, next) => {",
+        "  try {",
+        "    const currentPassword = req.body.currentPassword;",
+        "    const newPassword = req.body.newPassword;",
+        "    const confirmPassword = req.body.confirmPassword;",
+        "",
+        "    if (newPassword !== confirmPassword) {",
+        '      return res.status(400).render("profile", {',
+        '        title: "Profile",',
+        '        error: "New password and confirm password must match",',
+        "        success: null,",
+        "        old: { name: req.user.name, email: req.user.email },",
+        "      });",
+        "    }",
+        "",
+        "    const user = await User.findById(req.user._id).select(\"+password\");",
+        "    const isMatch = await user.matchPassword(currentPassword);",
+        "",
+        "    if (!isMatch) {",
+        '      return res.status(400).render("profile", {',
+        '        title: "Profile",',
+        '        error: "Current password is incorrect",',
+        "        success: null,",
+        "        old: { name: req.user.name, email: req.user.email },",
+        "      });",
+        "    }",
+        "",
+        "    user.password = newPassword;",
+        "    await user.save();",
+        "  } catch (error) {",
+        "    next(error);",
+        "  }",
+        "};",
+      ].join("\n"),
+      how: "The controller fetches the hidden password field again, compares the current password, assigns the new password, and saves the document.",
+      why: "The controller never manually hashes the new password. The model pre-save hook handles hashing consistently.",
+      live: "Change the password, logout, and login with the new password.",
+    },
+    {
+      category: "Authorization",
+      file: "middleware/roleMiddleware.js",
+      title: "Role-Based Access",
+      goal: "Allow only admins to manage courses.",
+      code: [
+        "const adminOnly = (req, res, next) => {",
+        "  if (!req.user) {",
+        '    return res.redirect("/login");',
+        "  }",
+        "",
+        '  if (req.user.role !== "admin") {',
+        '    const error = new Error("Access denied. Admins only.");',
+        "    error.statusCode = 403;",
+        "    return next(error);",
+        "  }",
+        "",
+        "  next();",
+        "};",
+        "",
+        "module.exports = { adminOnly };",
+      ].join("\n"),
+      how: "adminOnly runs after protect. It checks req.user.role and blocks non-admin users with a 403 error.",
+      why: "Authentication answers who the user is. Authorization answers what the user is allowed to do.",
+      live: "Login as a student and try /courses/new, then login as admin and try again.",
+    },
+    {
+      category: "CRUD",
+      file: "models/Course.js",
+      title: "Course Model",
+      goal: "Represent real business data connected to the user who created it.",
+      code: [
+        "const courseSchema = new mongoose.Schema(",
+        "  {",
+        "    title: { type: String, required: true, trim: true },",
+        "    description: { type: String, required: true, trim: true },",
+        "    price: { type: Number, required: true, min: 0 },",
+        "    category: { type: String, required: true, lowercase: true },",
+        '    level: { type: String, enum: ["beginner", "intermediate", "advanced"] },',
+        "    isPublished: { type: Boolean, default: true },",
+        "    createdBy: {",
+        "      type: mongoose.Schema.Types.ObjectId,",
+        '      ref: "User",',
+        "      required: true,",
+        "    },",
+        "  },",
+        "  { timestamps: true }",
+        ");",
+      ].join("\n"),
+      how: "The createdBy field stores the ObjectId of a User document. populate can later replace that ID with user details.",
+      why: "Real projects connect data. A course should know which user created it so ownership and admin workflows can work.",
+      live: "Create a course and inspect createdBy in MongoDB.",
+    },
+    {
+      category: "CRUD",
+      file: "controllers/coursePageController.js",
+      title: "Create Course",
+      goal: "Use protected form data to create a resource owned by the current user.",
+      code: [
+        "const createCoursePage = async (req, res, next) => {",
+        "  try {",
+        "    const validationError = validateCourseData(req.body);",
+        "",
+        "    if (validationError) {",
+        '      return res.status(400).render("courses/new", {',
+        '        title: "Create Course",',
+        "        error: validationError,",
+        "        old: req.body,",
+        "      });",
+        "    }",
+        "",
+        "    const courseData = buildCourseData(req.body);",
+        "",
+        "    await Course.create({",
+        "      ...courseData,",
+        "      createdBy: req.user._id,",
+        "    });",
+        "",
+        '    res.redirect("/my-courses");',
+        "  } catch (error) {",
+        "    next(error);",
+        "  }",
+        "};",
+      ].join("\n"),
+      how: "The controller validates the form, builds clean course data, adds createdBy from req.user, and stores it in MongoDB.",
+      why: "createdBy must come from the authenticated server-side user, not from a hidden form field that a browser can fake.",
+      live: "Create a course and show it appears on /my-courses.",
+    },
+    {
+      category: "CRUD",
+      file: "controllers/coursePageController.js",
+      title: "Search, Filter, Sort, and Pagination",
+      goal: "Build a real list page instead of only showing all documents.",
+      code: [
+        "const page = Math.max(Number(req.query.page) || 1, 1);",
+        "const limit = 6;",
+        "const skip = (page - 1) * limit;",
+        "",
+        "const query = { isPublished: true };",
+        "",
+        "if (req.query.search) {",
+        "  const searchRegex = new RegExp(req.query.search, \"i\");",
+        "  query.$or = [",
+        "    { title: searchRegex },",
+        "    { description: searchRegex },",
+        "    { category: searchRegex },",
+        "  ];",
+        "}",
+        "",
+        "const [courses, total] = await Promise.all([",
+        "  Course.find(query).sort(sort).skip(skip).limit(limit),",
+        "  Course.countDocuments(query),",
+        "]);",
+      ].join("\n"),
+      how: "Query strings from req.query control the MongoDB query. skip and limit implement pagination. Promise.all fetches rows and count together.",
+      why: "Real applications rarely dump every document at once. Search, filtering, sorting, and paging make data usable.",
+      live: "Open /courses?search=express&level=beginner&page=1 and explain each query string.",
+    },
+    {
+      category: "API",
+      file: "routes/apiAuthRoutes.js",
+      title: "JSON API Routes",
+      goal: "Expose the same auth concepts to API clients.",
+      code: [
+        'router.post("/register", registerApiUser);',
+        'router.post("/login", loginApiUser);',
+        'router.get("/me", apiProtect, getCurrentApiUser);',
+        'router.patch("/me", apiProtect, updateCurrentApiUser);',
+        'router.patch("/password", apiProtect, updateCurrentApiPassword);',
+        'router.post("/logout", apiProtect, logoutApiUser);',
+      ].join("\n"),
+      how: "These routes do not render EJS. They return JSON using sendSuccess and sendError helpers.",
+      why: "Server-rendered apps and API apps use the same backend ideas. Only the response format changes.",
+      live: "Use Postman or Thunder Client to call POST /api/auth/login and inspect the JSON response.",
+    },
+    {
+      category: "API",
+      file: "middleware/apiAuthMiddleware.js",
+      title: "Bearer Token API Protection",
+      goal: "Protect API routes using Authorization headers or cookies.",
+      code: [
+        "const getTokenFromRequest = (req) => {",
+        "  if (",
+        "    req.headers.authorization &&",
+        '    req.headers.authorization.startsWith("Bearer ")',
+        "  ) {",
+        '    return req.headers.authorization.split(" ")[1];',
+        "  }",
+        "",
+        "  if (req.cookies && req.cookies.token) {",
+        "    return req.cookies.token;",
+        "  }",
+        "",
+        "  return null;",
+        "};",
+      ].join("\n"),
+      how: "API clients can send a Bearer token in headers. Browsers can still send the cookie. The middleware supports both.",
+      why: "This makes the auth system usable for server-rendered pages, React frontends, mobile apps, and API clients.",
+      live: "Copy the token from login response and send Authorization: Bearer TOKEN to GET /api/auth/me.",
+    },
+    {
+      category: "API",
+      file: "routes/apiCourseRoutes.js",
+      title: "Course API Routes",
+      goal: "Expose course CRUD through JSON endpoints with public reads and protected writes.",
+      code: [
+        'router.get("/", getApiCourses);',
+        'router.get("/my", apiProtect, getMyApiCourses);',
+        'router.get("/:id", apiLoadUser, getApiCourse);',
+        "",
+        'router.post("/", apiProtect, createApiCourse);',
+        'router.patch("/:id", apiProtect, updateApiCourse);',
+        'router.patch("/:id/publish", apiProtect, publishApiCourse);',
+        'router.delete("/:id", apiProtect, deleteApiCourse);',
+      ].join("\n"),
+      how: "Public users can read published courses. Logged-in users can create courses, read their own courses, update courses they own, publish or unpublish them, and delete them.",
+      why: "This teaches the difference between public API endpoints and protected API endpoints inside the same resource.",
+      live: "Call GET /api/courses without logging in, then call POST /api/courses with a Bearer token.",
+    },
+    {
+      category: "API",
+      file: "utils/courseUtils.js",
+      title: "Shared Course Validation",
+      goal: "Keep create and update validation reusable across course controllers.",
+      code: [
+        "const validateCourseData = (body, options = {}) => {",
+        "  const { partial = false } = options;",
+        "  const errors = [];",
+        "",
+        "  if (!partial || body.title !== undefined) {",
+        "    if (!body.title?.trim()) {",
+        '      errors.push("Title is required.");',
+        "    }",
+        "  }",
+        "",
+        "  if (!partial || body.price !== undefined) {",
+        "    if (Number.isNaN(Number(body.price))) {",
+        '      errors.push("Price must be a valid number.");',
+        "    }",
+        "  }",
+        "",
+        "  return errors;",
+        "};",
+      ].join("\n"),
+      how: "Create validation requires full data. Update validation uses partial mode so PATCH can send only the fields being changed.",
+      why: "Validation logic should not be copied into every controller. A helper keeps behavior consistent.",
+      live: "Send PATCH /api/courses/:id with only price, then send invalid price and inspect the JSON error array.",
+    },
+    {
+      category: "API",
+      file: "controllers/apiCourseController.js",
+      title: "Course API List Endpoint",
+      goal: "Return paginated, searchable, filterable course data as JSON.",
+      code: [
+        "const getApiCourses = asyncHandler(async (req, res) => {",
+        "  const { page, limit, skip } = getPagination(req.query);",
+        "  const query = buildCourseListQuery(req.query, { isPublished: true });",
+        "  const sort = getCourseSort(req.query.sort);",
+        "",
+        "  const [courses, total] = await Promise.all([",
+        "    Course.find(query)",
+        '      .populate("createdBy", "name email")',
+        "      .sort(sort)",
+        "      .skip(skip)",
+        "      .limit(limit),",
+        "    Course.countDocuments(query),",
+        "  ]);",
+        "",
+        "  return sendSuccess(res, 200, \"Courses fetched successfully.\", {",
+        "    courses: courses.map(formatCourse),",
+        "  }, { page, limit, total, totalPages: Math.ceil(total / limit) });",
+        "});",
+      ].join("\n"),
+      how: "The endpoint builds a MongoDB query from req.query, fetches matching courses, counts total documents, and returns rows plus pagination metadata.",
+      why: "APIs should return predictable data and metadata so frontends can build tables, pagination controls, and filters.",
+      live: "Call /api/courses?search=node&sort=price-low&page=1&limit=3 and explain the response meta object.",
+    },
+    {
+      category: "API",
+      file: "controllers/apiCourseController.js",
+      title: "Course API Create Endpoint",
+      goal: "Create a course from JSON and attach ownership from the authenticated user.",
+      code: [
+        "const createApiCourse = asyncHandler(async (req, res) => {",
+        "  const errors = validateCourseData(req.body);",
+        "",
+        "  if (errors.length > 0) {",
+        '    return sendError(res, 400, "Course validation failed.", errors);',
+        "  }",
+        "",
+        "  const courseData = buildCourseData(req.body);",
+        "",
+        "  const course = await Course.create({",
+        "    ...courseData,",
+        "    createdBy: req.user._id,",
+        "  });",
+        "",
+        '  await course.populate("createdBy", "name email");',
+        "",
+        '  return sendSuccess(res, 201, "Course created successfully.", {',
+        "    course: formatCourse(course),",
+        "  });",
+        "});",
+      ].join("\n"),
+      how: "apiProtect loads req.user before this controller runs. The controller never trusts createdBy from the request body; it uses req.user._id.",
+      why: "Ownership must come from the verified token, not from client-submitted JSON that can be edited.",
+      live: "Try sending createdBy in the JSON body and show that the server ignores it.",
+    },
+    {
+      category: "Authorization",
+      file: "utils/courseUtils.js",
+      title: "Ownership Check With Admin Override",
+      goal: "Allow owners to manage their own course and admins to manage any course.",
+      code: [
+        "const canManageCourse = (course, user) => {",
+        "  if (!user) {",
+        "    return false;",
+        "  }",
+        "",
+        '  if (user.role === "admin") {',
+        "    return true;",
+        "  }",
+        "",
+        "  return course.createdBy.toString() === user._id.toString();",
+        "};",
+      ].join("\n"),
+      how: "The function first rejects guests, then allows admins, then compares the course creator ID with the logged-in user ID.",
+      why: "This is the core authorization rule: login proves identity, ownership decides permission, and admin role overrides ownership.",
+      live: "Create a course with one user, login as another user, and try to PATCH or DELETE it.",
+    },
+    {
+      category: "API",
+      file: "controllers/apiCourseController.js",
+      title: "Course API Update and Delete",
+      goal: "Protect mutations with ownership checks before changing MongoDB.",
+      code: [
+        "const updateApiCourse = asyncHandler(async (req, res) => {",
+        "  const course = await Course.findById(req.params.id);",
+        "",
+        "  if (!course) {",
+        '    return sendError(res, 404, "Course not found.");',
+        "  }",
+        "",
+        "  if (!canManageCourse(course, req.user)) {",
+        '    return sendError(res, 403, "You are not allowed to update this course.");',
+        "  }",
+        "",
+        "  Object.assign(course, buildCourseData(req.body, { partial: true }));",
+        "  await course.save();",
+        "});",
+      ].join("\n"),
+      how: "The controller finds the course, checks permission, validates partial input, updates only submitted fields, and saves the document.",
+      why: "The permission check must happen before Object.assign and save. Otherwise unauthorized users could modify data.",
+      live: "Call PATCH /api/courses/:id as the owner, then as a different student, and compare the responses.",
+    },
+    {
+      category: "API",
+      file: "controllers/apiCourseController.js",
+      title: "Draft Access With Optional Auth",
+      goal: "Let public users read published courses while owners/admins can also read drafts.",
+      code: [
+        'router.get("/:id", apiLoadUser, getApiCourse);',
+        "",
+        "if (!course.isPublished && !canManageCourse(course, req.user)) {",
+        '  return sendError(res, 403, "This course is not published.");',
+        "}",
+      ].join("\n"),
+      how: "apiLoadUser tries to load a user if a token exists but does not block guests. The controller then uses canManageCourse only when the course is a draft.",
+      why: "Not every route is fully public or fully private. Optional auth is useful when the response depends on who is asking.",
+      live: "Unpublish a course, request it without a token, then request it again with the owner's token.",
+    },
+    {
+      category: "Errors",
+      file: "utils/asyncHandler.js",
+      title: "Async Controller Error Handling",
+      goal: "Avoid repeating try/catch in every API controller.",
+      code: [
+        "const asyncHandler = (controllerFunction) => {",
+        "  return (req, res, next) => {",
+        "    Promise.resolve(controllerFunction(req, res, next)).catch(next);",
+        "  };",
+        "};",
+        "",
+        "module.exports = asyncHandler;",
+      ].join("\n"),
+      how: "asyncHandler wraps an async controller. If it rejects, catch(next) passes the error to Express error middleware.",
+      why: "Centralizing async errors makes API controllers shorter and prevents forgotten try/catch blocks.",
+      live: "Throw an error inside an async API controller and show errorHandler returning JSON.",
+    },
+    {
+      category: "Errors",
+      file: "middleware/errorMiddleware.js",
+      title: "Central Error Middleware",
+      goal: "Handle 404, validation, duplicate key, cast, API, and page errors in one place.",
+      code: [
+        "const errorHandler = (err, req, res, next) => {",
+        "  let statusCode = err.statusCode || 500;",
+        '  let message = err.message || "Server error";',
+        "",
+        '  if (err.name === "ValidationError") {',
+        "    statusCode = 400;",
+        "    message = Object.values(err.errors)",
+        "      .map((error) => error.message)",
+        '      .join(", ");',
+        "  }",
+        "",
+        "  if (isApiRequest(req)) {",
+        "    return res.status(statusCode).json({",
+        "      success: false,",
+        "      message,",
+        "    });",
+        "  }",
+        "",
+        '  return res.status(statusCode).render("error", { title: "Error", statusCode, message });',
+        "};",
+      ].join("\n"),
+      how: "Errors are normalized into statusCode and message. API requests receive JSON. Browser page requests receive the error.ejs page.",
+      why: "A professional backend does not scatter error responses everywhere. One handler keeps behavior predictable.",
+      live: "Visit /courses/not-a-valid-id and show the invalid ID error page.",
+    },
+    {
+      category: "Security",
+      file: "controllers/authController.js",
+      title: "Secure Cookie Options",
+      goal: "Store the token in a safer browser cookie.",
+      code: [
+        "const cookieOptions = {",
+        "  httpOnly: true,",
+        '  sameSite: "lax",',
+        '  secure: process.env.NODE_ENV === "production",',
+        "  maxAge: 7 * 24 * 60 * 60 * 1000,",
+        "};",
+      ].join("\n"),
+      how: "httpOnly blocks browser JavaScript from reading the token. sameSite reduces cross-site cookie abuse. secure requires HTTPS in production.",
+      why: "JWT storage is part of security. A token in localStorage is easier for injected scripts to steal.",
+      live: "Open DevTools and show that document.cookie cannot read the HTTP-only token.",
+    },
+    {
+      category: "Validation",
+      file: "middleware/apiValidationMiddleware.js",
+      title: "API Validation Middleware",
+      goal: "Validate API input before controllers run.",
+      code: [
+        "const validateApiCourseCreate = (req, res, next) => {",
+        "  const errors = validateCourseData(req.body);",
+        "",
+        "  if (errors.length > 0) {",
+        '    return sendError(res, 400, "Course validation failed.", errors);',
+        "  }",
+        "",
+        "  next();",
+        "};",
+      ].join("\n"),
+      how: "The route runs validation middleware before the controller. If input is bad, the middleware sends JSON errors and never calls next.",
+      why: "Controllers should focus on business actions. Validation middleware keeps bad requests out before database logic starts.",
+      live: "Send POST /api/courses without title and show the request stops before Course.create.",
+    },
+    {
+      category: "Querying",
+      file: "utils/apiFeatures.js",
+      title: "Advanced Query Utilities",
+      goal: "Reuse pagination, field selection, range filtering, and pagination metadata.",
+      code: [
+        "const getPagination = (query) => {",
+        "  const page = Math.max(Number(query.page) || 1, 1);",
+        "  const limit = Math.min(Math.max(Number(query.limit) || 6, 1), 50);",
+        "  const skip = (page - 1) * limit;",
+        "",
+        "  return { page, limit, skip };",
+        "};",
+      ].join("\n"),
+      how: "The utility converts query strings into safe numbers and caps large limits so clients cannot request unlimited data.",
+      why: "Every list API needs consistent pagination. Reusable query helpers prevent repeated pagination code in every controller.",
+      live: "Call /api/courses?page=2&limit=3 and explain page, limit, and skip.",
+    },
+    {
+      category: "Database",
+      file: "services/courseAnalyticsService.js",
+      title: "MongoDB Aggregation Service",
+      goal: "Calculate analytics with MongoDB instead of browser-side JavaScript.",
+      code: [
+        "Course.aggregate([",
+        "  {",
+        "    $group: {",
+        "      _id: \"$category\",",
+        "      count: { $sum: 1 },",
+        "      averagePrice: { $avg: \"$price\" },",
+        "    },",
+        "  },",
+        "  { $sort: { count: -1 } },",
+        "]);",
+      ].join("\n"),
+      how: "$group creates buckets by category, $sum counts documents, $avg calculates the average price, and $sort orders the result.",
+      why: "Analytics should be calculated by the database when the dataset grows. MongoDB aggregation is built for grouped calculations.",
+      live: "Open /admin/analytics and compare category totals with the courses collection.",
+    },
+    {
+      category: "Database",
+      file: "views/admin/analytics.ejs",
+      title: "Analytics Dashboard Page",
+      goal: "Render aggregation output in an admin-only EJS page.",
+      code: [
+        "<section class=\"analytics-grid\">",
+        "  <div>",
+        "    <span>Total Courses</span>",
+        "    <strong>" + "<" + "%= analytics.totalCourses %" + ">" + "</strong>",
+        "  </div>",
+        "</section>",
+      ].join("\n"),
+      how: "The controller fetches analytics from the service, then passes analytics into EJS. The page only renders values; it does not query MongoDB.",
+      why: "This separates database analytics from presentation. The backend calculates, EJS displays.",
+      live: "Login as admin and visit /admin/analytics.",
+    },
+    {
+      category: "Middleware",
+      file: "middleware/requestLogger.js",
+      title: "Request Logging Middleware",
+      goal: "Log method, URL, status code, and response time for every request.",
+      code: [
+        "const requestLogger = (req, res, next) => {",
+        "  const startedAt = Date.now();",
+        "",
+        "  res.on(\"finish\", () => {",
+        "    const duration = Date.now() - startedAt;",
+        "    console.log(`${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms`);",
+        "  });",
+        "",
+        "  next();",
+        "};",
+      ].join("\n"),
+      how: "The middleware stores start time, waits for the response finish event, then logs the completed request.",
+      why: "Backend developers need visibility into traffic, failures, and slow requests.",
+      live: "Refresh any route and watch the terminal log method, path, status, and duration.",
+    },
+    {
+      category: "Security",
+      file: "middleware/securityMiddleware.js",
+      title: "Security Headers and CORS",
+      goal: "Add basic HTTP security headers and controlled cross-origin API access.",
+      code: [
+        "res.setHeader(\"X-Content-Type-Options\", \"nosniff\");",
+        "res.setHeader(\"X-Frame-Options\", \"DENY\");",
+        "res.setHeader(\"Referrer-Policy\", \"strict-origin-when-cross-origin\");",
+        "",
+        "res.setHeader(\"Access-Control-Allow-Methods\", \"GET,POST,PATCH,DELETE,OPTIONS\");",
+        "res.setHeader(\"Access-Control-Allow-Headers\", \"Content-Type,Authorization\");",
+      ].join("\n"),
+      how: "Security headers are attached to every response. CORS headers tell browsers which cross-origin API requests are allowed.",
+      why: "Security is partly response policy. Headers help browsers enforce safer behavior around content, frames, referrers, and API calls.",
+      live: "Open DevTools Network tab and inspect response headers.",
+    },
+    {
+      category: "Security",
+      file: "middleware/securityMiddleware.js",
+      title: "In-Memory Rate Limiting",
+      goal: "Limit repeated API requests from the same client IP.",
+      code: [
+        "const createRateLimiter = (options = {}) => {",
+        "  const windowMs = options.windowMs || 15 * 60 * 1000;",
+        "  const max = options.max || 100;",
+        "  const buckets = new Map();",
+        "",
+        "  return (req, res, next) => {",
+        "    const key = req.ip || req.socket.remoteAddress || \"unknown\";",
+        "    const current = buckets.get(key) || { count: 0, resetAt: Date.now() + windowMs };",
+        "  };",
+        "};",
+      ].join("\n"),
+      how: "Each IP gets a bucket. The bucket counts requests until the time window resets. Requests above the max return 429.",
+      why: "Rate limiting protects expensive API routes and login-like endpoints from abuse.",
+      live: "Lower the max temporarily and refresh an API route repeatedly to trigger 429.",
+    },
+    {
+      category: "Uploads",
+      file: "middleware/uploadMiddleware.js",
+      title: "File Upload Middleware",
+      goal: "Accept image uploads for course thumbnails.",
+      code: [
+        "const uploadCourseThumbnail = multer({",
+        "  storage,",
+        "  fileFilter,",
+        "  limits: {",
+        "    fileSize: 2 * 1024 * 1024,",
+        "  },",
+        "});",
+      ].join("\n"),
+      how: "Multer reads multipart/form-data, stores the image in public/uploads/course-thumbnails, and attaches metadata to req.file.",
+      why: "Backends often need to process files separately from JSON and forms. Upload middleware handles that parsing safely.",
+      live: "Edit a course, upload a thumbnail image, and show the image path saved on the course.",
+    },
+    {
+      category: "Uploads",
+      file: "controllers/apiCourseController.js",
+      title: "Thumbnail Upload Endpoint",
+      goal: "Attach an uploaded image path to a course after ownership is verified.",
+      code: [
+        "if (!canManageCourse(course, req.user)) {",
+        "  return sendError(res, 403, \"You are not allowed to upload this course thumbnail.\");",
+        "}",
+        "",
+        "course.thumbnail = `/uploads/course-thumbnails/${req.file.filename}`;",
+        "await course.save();",
+      ].join("\n"),
+      how: "The controller checks course ownership before using req.file. After permission passes, it stores the public URL path in MongoDB.",
+      why: "A user should not be able to upload or replace files for a course they do not own.",
+      live: "Upload a thumbnail with the owner token, then try with another student's token.",
+    },
+    {
+      category: "Email",
+      file: "utils/emailService.js",
+      title: "Email Service",
+      goal: "Create one reusable function for sending backend emails.",
+      code: [
+        "const sendEmail = async ({ to, subject, text, html }) => {",
+        "  const transporter = createTransporter();",
+        "",
+        "  const info = await transporter.sendMail({",
+        "    from: process.env.EMAIL_FROM || \"Study Express <noreply@example.com>\",",
+        "    to,",
+        "    subject,",
+        "    text,",
+        "    html,",
+        "  });",
+        "",
+        "  return info;",
+        "};",
+      ].join("\n"),
+      how: "If SMTP variables exist, Nodemailer uses the real SMTP server. Without SMTP, it uses JSON transport and logs the email message for class demos.",
+      why: "Email logic should not be scattered inside controllers. A service makes password reset, welcome email, and notification email reusable.",
+      live: "Call sendEmail from a small script and show the generated JSON email output in development.",
+    },
+    {
+      category: "Docs",
+      file: "routes/docsRoutes.js",
+      title: "API Documentation Routes",
+      goal: "Expose backend API documentation from the app.",
+      code: [
+        "router.get(\"/api/docs.json\", getApiDocsJson);",
+        "router.get(\"/api-docs\", getApiDocsPage);",
+      ].join("\n"),
+      how: "One route returns raw OpenAPI-style JSON. The other renders the same paths in an EJS table.",
+      why: "Backend APIs need documentation so frontend developers and API consumers know available routes and methods.",
+      live: "Open /api-docs and /api/docs.json.",
+    },
+    {
+      category: "Testing",
+      file: "tests/courseUtils.test.js",
+      title: "Node Test Runner",
+      goal: "Test backend helper functions without a browser.",
+      code: [
+        "const test = require(\"node:test\");",
+        "const assert = require(\"node:assert/strict\");",
+        "",
+        "test(\"valid course data passes validation\", () => {",
+        "  const errors = validateCourseData(validCourse);",
+        "  assert.deepEqual(errors, []);",
+        "});",
+      ].join("\n"),
+      how: "node --test discovers files inside tests and runs assertions. If an assertion fails, the command exits with a failing status.",
+      why: "Backend code should be tested without clicking through pages. Utility tests catch validation and query regressions quickly.",
+      live: "Run npm test and show the passing TAP output.",
+    },
+    {
+      category: "Database",
+      file: "scripts/seedCourses.js",
+      title: "Database Seeding",
+      goal: "Create repeatable demo data for classes and testing.",
+      code: [
+        "await Course.deleteMany({});",
+        "",
+        "await Course.insertMany([",
+        "  {",
+        "    title: \"Express.js Authentication\",",
+        "    price: 3999,",
+        "    category: \"backend\",",
+        "    createdBy: admin._id,",
+        "  },",
+        "]);",
+      ].join("\n"),
+      how: "The seed script connects to MongoDB, finds an admin, clears old courses, and inserts known demo courses.",
+      why: "A backend class needs predictable data so search, filter, pagination, analytics, and CRUD examples can be repeated.",
+      live: "Run npm run create-admin, then npm run seed:courses.",
+    },
+    {
+      category: "Deployment",
+      file: "Dockerfile",
+      title: "Docker Deployment File",
+      goal: "Package the backend so it can run the same way on another machine.",
+      code: [
+        "FROM node:20-alpine",
+        "WORKDIR /app",
+        "COPY package*.json ./",
+        "RUN npm ci --omit=dev",
+        "COPY . .",
+        "EXPOSE 5000",
+        "CMD [\"npm\", \"start\"]",
+      ].join("\n"),
+      how: "Docker installs production dependencies, copies the app, exposes the port, and starts the server using npm start.",
+      why: "Deployment becomes more predictable when the runtime, dependencies, and start command are packaged together.",
+      live: "Build the image after MongoDB connection details are configured for the target environment.",
+    },
+    {
+      category: "Security",
+      file: "Production Checklist",
+      title: "Production Hardening",
+      goal: "Understand what remains before deploying a real auth app.",
+      code: [
+        "Add before production:",
+        "",
+        "1. Strong JWT_SECRET",
+        "2. HTTPS",
+        "3. CSRF protection for cookie-based POST routes",
+        "4. Rate limiting for login/register",
+        "5. Helmet security headers",
+        "6. Server-side validation library",
+        "7. Password reset flow",
+        "8. Logging and monitoring",
+      ].join("\n"),
+      how: "The current project teaches the complete working foundation. Production hardening adds extra protections around the same core flow.",
+      why: "Students should understand that working code and production-ready code are not the same thing.",
+      live: "Ask students which route attackers would spam first: POST /login.",
+    },
+  ];
+
+  const categories = ["All", ...new Set(courseTopics.map((topic) => topic.category))];
+  const logicNotesByTitle = {
+    "Project Setup and Packages": [
+      "package.json is the project contract. npm reads it to know which file starts the app, which scripts can run, and which packages must exist in node_modules.",
+      "The start script runs the production entry file with node. The dev script runs the same server through nodemon so students can edit and refresh quickly.",
+      "Each dependency solves one backend job: express handles HTTP, ejs renders pages, mongoose talks to MongoDB, bcryptjs hashes passwords, jsonwebtoken signs tokens, cookie-parser reads cookies, and dotenv loads environment variables.",
+      "This setup is needed because a real backend is not only Express routes. It needs rendering, persistence, security, and configuration working together.",
+    ],
+    "Environment Variables": [
+      "dotenv reads the .env file when app.js calls require(\"dotenv\").config(). After that, values are available through process.env.",
+      "PORT controls the HTTP listener, MONGO_URI controls the database connection, JWT_SECRET controls token signing, and NODE_ENV controls environment-specific behavior.",
+      "The code does not hardcode secrets. It only asks process.env for values at runtime.",
+      "This is needed because local, staging, and production environments usually use different ports, databases, and secrets while sharing the same source code.",
+    ],
+    "MongoDB Connection": [
+      "mongoose.connect receives the MongoDB connection string and opens a connection pool to the database.",
+      "The async function returns only after the connection succeeds. If connection fails, server.js catches the error before app.listen runs.",
+      "The connection host is logged so students can confirm which MongoDB instance the app is using.",
+      "This is needed because controllers rely on Mongoose models. Without a database connection, register, login, profile, and course operations cannot persist data.",
+    ],
+    "Server Entry Point": [
+      "server.js imports the prepared Express app from app.js instead of configuring Express itself.",
+      "connectDB runs first. Only inside .then does app.listen start accepting HTTP requests.",
+      "The catch block handles startup failure and exits the process, which is better than running a broken app.",
+      "This is needed to separate application configuration from infrastructure startup. It keeps the project professional and easier to test.",
+    ],
+    "Express App Configuration": [
+      "app.set configures EJS so res.render can convert .ejs files into HTML responses.",
+      "express.static exposes public files like CSS to the browser without writing a route for every asset.",
+      "express.urlencoded reads HTML form submissions, express.json reads JSON APIs, and cookieParser fills req.cookies.",
+      "loadUser runs before page routes so controllers and templates can know whether a user is logged in.",
+      "Routes are mounted before notFound and errorHandler because error middleware should only run after normal route matching fails or throws.",
+    ],
+    "Page Routes": [
+      "The router is a mini Express app focused only on authentication page URLs.",
+      "GET routes show pages. POST routes process submitted forms. This separation teaches HTTP method purpose clearly.",
+      "requireGuest prevents logged-in users from returning to login/register. protect prevents guests from opening private pages.",
+      "The route file does not contain database code. It delegates real logic to controllers so the app stays organized.",
+    ],
+    "EJS Partials and Logged-In Navigation": [
+      "header.ejs is included by multiple pages, so one navbar is reused everywhere.",
+      "The user variable comes from res.locals.user, which loadUser sets globally before rendering.",
+      "If user exists, EJS prints dashboard, profile, admin links, and logout. If user is null, it prints login and register.",
+      "This is needed because server-rendered apps decide navigation on the backend using trusted authentication state.",
+    ],
+    "HTML Form Rendering": [
+      "The form action decides the URL, and method POST decides that the browser will send submitted values in req.body.",
+      "The name attributes are important. Express cannot read a field unless the input has a name.",
+      "The old object lets the controller refill safe fields after validation fails. Password is not refilled for security.",
+      "This is needed because good server-rendered forms should validate and return useful feedback without losing the user's safe input.",
+    ],
+    "User Schema and Validation": [
+      "The schema defines the shape of a user document before it reaches MongoDB.",
+      "required, minlength, maxlength, enum, match, trim, lowercase, and unique express business rules close to the data.",
+      "select: false means password is not returned by normal User queries, which avoids accidental leaks.",
+      "timestamps adds createdAt and updatedAt automatically, which is useful for dashboards and auditing.",
+    ],
+    "Password Hashing": [
+      "The pre-save hook runs whenever a User document is saved.",
+      "isModified(\"password\") prevents rehashing an unchanged hash when a user only updates name or email.",
+      "bcrypt.genSalt creates randomness, and bcrypt.hash combines the plain password with that salt.",
+      "matchPassword keeps password comparison on the model, so controllers do not need to know bcrypt details.",
+      "This is needed because databases must never store readable passwords.",
+    ],
+    "JWT Creation": [
+      "generateToken receives the MongoDB user ID after register or login succeeds.",
+      "jwt.sign creates a tamper-resistant token payload containing userId and signs it using JWT_SECRET.",
+      "expiresIn limits how long the token is valid, so old sessions eventually expire.",
+      "This is needed so later requests can prove identity without asking for email and password every time.",
+    ],
+    "Register Controller": [
+      "The controller starts by normalizing input: trim name, lowercase email, and read password.",
+      "Validation stops bad requests early and renders the same page with an error.",
+      "User.findOne checks duplicate email before User.create attempts to save a new document.",
+      "User.create triggers the User model pre-save hook, so password hashing happens automatically.",
+      "After creation, the server signs a JWT, stores it in a cookie, and redirects to the protected dashboard.",
+    ],
+    "Login Controller": [
+      "The controller reads email and password from req.body after express.urlencoded parses the form.",
+      "User.findOne({ email }).select(\"+password\") is required because password is hidden by default in the model.",
+      "matchPassword compares the submitted plain password with the stored bcrypt hash.",
+      "A token is issued only after both user lookup and password comparison succeed.",
+      "This is needed because login should prove identity before creating a session.",
+    ],
+    "loadUser Middleware": [
+      "Every request starts with req.user and res.locals.user set to null so old state cannot leak between requests.",
+      "If no token exists, the middleware simply calls next and allows public pages to continue.",
+      "If a token exists, jwt.verify checks the signature and returns the userId payload.",
+      "The user is loaded from MongoDB so controllers get fresh role, name, and email data.",
+      "Invalid tokens are cleared so the browser does not keep sending a broken cookie.",
+    ],
+    "Protected and Guest Routes": [
+      "protect depends on loadUser. It only works because loadUser ran earlier and set req.user.",
+      "If req.user is missing, protect redirects to /login and does not call next.",
+      "requireGuest does the reverse: if req.user exists, it redirects away from login/register.",
+      "This is needed to control page access and make authentication visible in routing logic.",
+    ],
+    "Profile Update": [
+      "The profile route is protected, so req.user is already the logged-in user's Mongoose document.",
+      "The controller validates name and email before making database changes.",
+      "The duplicate email query uses _id: { $ne: req.user._id } so the current user can keep their own email.",
+      "After changing req.user fields, save persists the update and res.locals.user refreshes the navbar data.",
+      "This is needed to teach authenticated updates after basic login is complete.",
+    ],
+    "Password Change": [
+      "The controller requires currentPassword, newPassword, and confirmPassword so the user proves they know the existing password.",
+      "The user is fetched again with select(\"+password\") because req.user does not include password.",
+      "matchPassword verifies the current password before allowing the new one.",
+      "Assigning user.password and saving triggers the same pre-save hashing hook used during registration.",
+      "This is needed so password changes remain secure and consistent with registration hashing.",
+    ],
+    "Role-Based Access": [
+      "adminOnly first checks req.user so guests are redirected to login.",
+      "If the logged-in user is not admin, it creates a 403 error and passes it to errorHandler.",
+      "If the user is admin, next allows the protected route to continue.",
+      "This is needed because authentication only proves identity; role middleware decides permission level.",
+    ],
+    "Course Model": [
+      "Course fields model real business data: title, description, price, category, level, duration, thumbnail, and status.",
+      "createdBy stores a User ObjectId. The ref value tells Mongoose this ID points to the User model.",
+      "isPublished separates public courses from drafts.",
+      "This is needed because CRUD becomes meaningful only when resources belong to users and have publish state.",
+    ],
+    "Create Course": [
+      "The page controller validates req.body before creating a course.",
+      "buildCourseData converts form strings into clean model fields, including Number(price) and lowercase category/level.",
+      "createdBy is taken from req.user._id, not from the form, so users cannot fake ownership.",
+      "After creation, the response redirects to /my-courses so the teacher can see the new resource.",
+    ],
+    "Search, Filter, Sort, and Pagination": [
+      "req.query contains values from the URL after the question mark.",
+      "buildCourseListQuery converts search, category, and level into a MongoDB query object.",
+      "skip and limit implement pagination by deciding how many documents to ignore and how many to return.",
+      "sort changes the order of results without changing which documents match.",
+      "Promise.all fetches the current page and the total count at the same time for better response time.",
+    ],
+    "JSON API Routes": [
+      "API routes use the same router pattern as page routes, but controllers return JSON instead of rendering EJS.",
+      "POST /register and POST /login are public because users are not authenticated yet.",
+      "GET /me, PATCH /me, PATCH /password, and POST /logout are protected because they require a current user.",
+      "This is needed to show students that server-rendered apps and API apps share the same backend architecture.",
+    ],
+    "Bearer Token API Protection": [
+      "getTokenFromRequest first checks the Authorization header for Bearer tokens used by API clients.",
+      "If no header exists, it falls back to the token cookie used by browser pages.",
+      "apiProtect verifies the token, loads the user, and attaches it to req.user.",
+      "This is needed because APIs may be consumed by Postman, React, mobile apps, or normal browser requests.",
+    ],
+    "Course API Routes": [
+      "GET /api/courses is public because published courses should be browsable.",
+      "GET /api/courses/my is protected because it returns the logged-in user's own courses.",
+      "POST, PATCH, publish, and DELETE are protected because they modify database state.",
+      "GET /api/courses/:id uses optional auth so guests can read published courses while owners/admins can also read drafts.",
+      "This is needed to teach route-level security decisions for each operation.",
+    ],
+    "Shared Course Validation": [
+      "The helper returns an array of errors instead of sending a response directly.",
+      "Create mode requires all main fields. Partial mode allows PATCH requests to send only changed fields.",
+      "The controller decides whether errors should render EJS or return JSON.",
+      "This is needed because shared validation keeps page controllers and API controllers consistent without duplicating code.",
+    ],
+    "Course API List Endpoint": [
+      "getPagination normalizes page and limit and caps limit so clients cannot request unlimited documents.",
+      "buildCourseListQuery creates the MongoDB filter from search, category, and level.",
+      "Course.find returns the current page, and Course.countDocuments returns the total matching documents.",
+      "formatCourse shapes MongoDB documents into clean API response objects.",
+      "This is needed so frontend clients receive both data and pagination metadata.",
+    ],
+    "Course API Create Endpoint": [
+      "apiProtect runs first, so req.user is available in the controller.",
+      "validateCourseData rejects invalid JSON before Course.create runs.",
+      "createdBy is assigned from req.user._id and ignores any client-provided owner value.",
+      "populate fills createdBy name and email before the course is formatted for response.",
+      "This is needed to create secure resources from API clients.",
+    ],
+    "Ownership Check With Admin Override": [
+      "The function rejects missing users first, which protects against guest mutations.",
+      "Admins return true before ownership comparison, so they can manage any course.",
+      "Normal users must match course.createdBy with user._id.",
+      "This is needed because real systems often combine owner permissions with admin permissions.",
+    ],
+    "Course API Update and Delete": [
+      "The controller finds the course by ID before checking permissions.",
+      "canManageCourse runs before Object.assign, save, or delete, so unauthorized users cannot change data.",
+      "PATCH uses partial buildCourseData so clients can update one field at a time.",
+      "DELETE removes the document only after ownership or admin permission passes.",
+      "This is needed to demonstrate secure database mutation.",
+    ],
+    "Draft Access With Optional Auth": [
+      "apiLoadUser tries to identify the requester but does not reject guests.",
+      "Published courses are visible to everyone.",
+      "Draft courses require canManageCourse, so only the owner or admin can read them.",
+      "This is needed for resources that are public in one state and private in another state.",
+    ],
+    "Async Controller Error Handling": [
+      "asyncHandler accepts a controller function and returns an Express middleware function.",
+      "Promise.resolve runs the controller and catches rejected promises.",
+      "catch(next) forwards async errors to the central error middleware.",
+      "This is needed because unhandled async errors can otherwise make controllers noisy or unreliable.",
+    ],
+    "Central Error Middleware": [
+      "notFound creates a 404 error when no route matched.",
+      "errorHandler converts different Mongoose and app errors into status codes and messages.",
+      "API requests receive JSON. Browser requests receive the error.ejs page.",
+      "This is needed so all failures have one predictable response path.",
+    ],
+    "Secure Cookie Options": [
+      "httpOnly prevents frontend JavaScript from reading the token.",
+      "sameSite lax reduces cross-site request risk while keeping normal navigation working.",
+      "secure becomes true in production so cookies are sent only over HTTPS.",
+      "maxAge controls how long the browser stores the session cookie.",
+      "This is needed because token transport is part of authentication security.",
+    ],
+    "Production Hardening": [
+      "The current app teaches the working foundation: auth, roles, CRUD, API, errors, and rendering.",
+      "Production needs extra defenses around the same foundation, especially rate limiting, CSRF protection, HTTPS, and security headers.",
+      "Login and register should be rate-limited because attackers target them first.",
+      "This is needed so students understand the difference between learning project, real feature, and production deployment.",
+    ],
+  };
+
+  const getLogicNotes = (topic) => {
+    return logicNotesByTitle[topic.title] || [
+      `This logic belongs to ${topic.file} and runs as part of the ${topic.category} layer.`,
+      topic.how,
+      topic.why,
+    ];
+  };
+%>
+
+<div class="interactive-progress">
+  <div class="interactive-progress-bar" id="interactiveProgressBar"></div>
+</div>
+
+<section class="interactive-hero backend-course-hero">
+  <div class="interactive-hero-content">
+    <span class="interactive-badge">Study Technologies Backend Lab</span>
+
+    <h1>Express.js Backend Course</h1>
+
+    <p>
+      A complete live backend course built inside this project. Each topic connects
+      the real file, working code, classroom explanation, and the reason the logic
+      works in a professional Express authentication and course-management app.
+    </p>
+
+    <div class="interactive-hero-actions">
+      <% if (user) { %>
+        <a href="/dashboard" class="btn">Open Dashboard</a>
+        <a href="/profile" class="btn btn-secondary">Manage Profile</a>
+      <% } else { %>
+        <a href="/register" class="btn">Create Account</a>
+        <a href="/login" class="btn btn-secondary">Login</a>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="interactive-terminal-card">
+    <div class="terminal-top">
+      <span></span>
+      <span></span>
+      <span></span>
+    </div>
+
+    <div class="terminal-body">
+      <p>Project: Express Auth Backend</p>
+      <p>Pattern: Routes + Controllers + Middleware</p>
+      <p>Rendering: EJS + Partials</p>
+      <p>Database: MongoDB + Mongoose</p>
+      <p>Security: bcrypt + JWT + HTTP-only cookies</p>
+      <p>API: JSON auth and course endpoints</p>
+    </div>
+  </div>
+</section>
+
+<section class="course-map">
+  <div>
+    <strong><%= courseTopics.length %></strong>
+    <span>Topics</span>
+  </div>
+  <div>
+    <strong>9</strong>
+    <span>Backend Areas</span>
+  </div>
+  <div>
+    <strong>Live</strong>
+    <span>Project Examples</span>
+  </div>
+  <div>
+    <strong>EJS</strong>
+    <span>Rendered Course Page</span>
+  </div>
+</section>
+
+<section class="interactive-dashboard backend-course-layout">
+  <aside class="interactive-sidebar">
+    <div class="sidebar-card">
+      <h3>Search Topics</h3>
+      <input
+        type="text"
+        id="topicSearch"
+        placeholder="Search auth, middleware, MongoDB..."
+      >
+    </div>
+
+    <div class="sidebar-card">
+      <h3>Categories</h3>
+      <div class="category-filters">
+        <% categories.forEach((category) => { %>
+          <button
+            class="category-filter <%= category === 'All' ? 'active' : '' %>"
+            type="button"
+            data-course-category="<%= category %>"
+          >
+            <%= category %>
+          </button>
+        <% }) %>
+      </div>
+    </div>
+
+    <div class="sidebar-card">
+      <h3>Course Flow</h3>
+      <div class="topic-index">
+        <% courseTopics.forEach((topic, index) => { %>
+          <a href="#topic-<%= index + 1 %>">
+            <%= String(index + 1).padStart(2, "0") %>. <%= topic.title %>
+          </a>
+        <% }) %>
+      </div>
+    </div>
+  </aside>
+
+  <main class="interactive-content">
+    <section class="docs-intro-card backend-course-intro">
+      <span>Live Teaching Surface</span>
+      <h2>Build the project by moving through these files</h2>
+      <p>
+        The page follows the actual application structure. Start from setup,
+        then app configuration, routes, views, models, authentication, middleware,
+        authorization, CRUD, APIs, errors, and security.
+      </p>
+
+      <div class="intro-actions">
+        <button id="expandAllBtn" type="button">Expand All</button>
+        <button id="collapseAllBtn" type="button">Collapse All</button>
+      </div>
+    </section>
+
+    <section class="topics-container" id="topicsContainer">
+      <% courseTopics.forEach((topic, index) => { %>
+        <% const logicNotes = getLogicNotes(topic); %>
+        <article
+          class="topic-card <%= index === 0 ? 'open' : '' %>"
+          id="topic-<%= index + 1 %>"
+          data-topic-card
+          data-category="<%= topic.category %>"
+          data-search="<%= `${topic.category} ${topic.file} ${topic.title} ${topic.goal} ${topic.how} ${topic.why} ${logicNotes.join(' ')}`.toLowerCase() %>"
+        >
+          <button class="topic-header" type="button" data-toggle-topic>
+            <div class="topic-title-wrap">
+              <div class="topic-number"><%= String(index + 1).padStart(2, "0") %></div>
+
+              <div>
+                <h3><%= topic.title %></h3>
+                <div class="topic-meta">
+                  <span><%= topic.category %></span>
+                  <span><%= topic.file %></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="topic-chevron">⌄</div>
+          </button>
+
+          <div class="topic-body">
+            <div class="topic-grid backend-topic-grid">
+              <div class="topic-panel">
+                <h4>What this topic builds</h4>
+                <p><%= topic.goal %></p>
+              </div>
+
+              <div class="code-panel">
+                <div class="code-panel-header">
+                  <span><%= topic.file %></span>
+                  <button class="copy-snippet-btn" type="button" data-copy-code>
+                    Copy Code
+                  </button>
+                </div>
+
+                <pre><code><%= topic.code %></code></pre>
+              </div>
+
+              <div class="topic-panel logic-panel">
+                <h4>Logic breakdown</h4>
+                <ol class="logic-list">
+                  <% logicNotes.forEach((note) => { %>
+                    <li><%= note %></li>
+                  <% }) %>
+                </ol>
+              </div>
+
+              <div class="topic-panel explanation-panel">
+                <h4>How this code works</h4>
+                <p><%= topic.how %></p>
+              </div>
+
+              <div class="topic-panel explanation-panel">
+                <h4>Why this is needed</h4>
+                <p><%= topic.why %></p>
+              </div>
+
+              <div class="topic-panel live-panel">
+                <h4>Live classroom example</h4>
+                <p><%= topic.live %></p>
+              </div>
+            </div>
+          </div>
+        </article>
+      <% }) %>
+    </section>
+
+    <section class="backend-flow-card">
+      <span>Complete Request Flow</span>
+      <h2>How the full authentication system works</h2>
+
+      <div class="backend-flow-steps">
+        <div>Browser submits form</div>
+        <div>Route matches URL</div>
+        <div>Middleware runs</div>
+        <div>Controller handles logic</div>
+        <div>Model talks to MongoDB</div>
+        <div>JWT cookie is sent</div>
+        <div>EJS renders response</div>
+      </div>
+    </section>
+  </main>
+</section>
+
+<script>
+  const searchInput = document.getElementById("topicSearch");
+  const topicCards = Array.from(document.querySelectorAll("[data-topic-card]"));
+  const categoryButtons = Array.from(
+    document.querySelectorAll("[data-course-category]"),
+  );
+  const progressBar = document.getElementById("interactiveProgressBar");
+  let activeCategory = "All";
+
+  const filterTopics = () => {
+    const searchValue = searchInput.value.trim().toLowerCase();
+
+    topicCards.forEach((card) => {
+      const matchesCategory =
+        activeCategory === "All" || card.dataset.category === activeCategory;
+      const matchesSearch = card.dataset.search.includes(searchValue);
+
+      card.hidden = !matchesCategory || !matchesSearch;
+    });
+  };
+
+  categoryButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      activeCategory = button.dataset.courseCategory;
+
+      categoryButtons.forEach((item) => {
+        item.classList.toggle("active", item === button);
+      });
+
+      filterTopics();
+    });
+  });
+
+  searchInput.addEventListener("input", filterTopics);
+
+  document.getElementById("topicsContainer").addEventListener("click", async (event) => {
+    const toggleButton = event.target.closest("[data-toggle-topic]");
+    const copyButton = event.target.closest("[data-copy-code]");
+
+    if (toggleButton) {
+      toggleButton.closest(".topic-card").classList.toggle("open");
+    }
+
+    if (copyButton) {
+      const code = copyButton.closest(".code-panel").querySelector("code").innerText;
+      await navigator.clipboard.writeText(code);
+      copyButton.textContent = "Copied";
+
+      setTimeout(() => {
+        copyButton.textContent = "Copy Code";
+      }, 1200);
+    }
+  });
+
+  document.getElementById("expandAllBtn").addEventListener("click", () => {
+    topicCards.forEach((card) => {
+      if (!card.hidden) {
+        card.classList.add("open");
+      }
+    });
+  });
+
+  document.getElementById("collapseAllBtn").addEventListener("click", () => {
+    topicCards.forEach((card) => {
+      card.classList.remove("open");
+    });
+  });
+
+  const updateScrollProgress = () => {
+    const documentHeight = document.documentElement.scrollHeight - window.innerHeight;
+    const progress =
+      documentHeight > 0 ? (window.scrollY / documentHeight) * 100 : 0;
+
+    progressBar.style.width = `${progress}%`;
+  };
+
+  window.addEventListener("scroll", updateScrollProgress);
+  window.addEventListener("load", updateScrollProgress);
+</script>
+
+<%- include("partials/footer") %>
+

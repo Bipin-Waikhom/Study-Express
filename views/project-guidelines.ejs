@@ -1,0 +1,342 @@
+<%- include("partials/header") %>
+
+<%
+  const featureRequirements = [
+    {
+      title: "Authentication",
+      items: [
+        "Register, login, logout, and current-user route",
+        "Password hashing with bcrypt",
+        "JWT cookie or Bearer token authentication",
+        "Protected routes for private pages or APIs",
+      ],
+    },
+    {
+      title: "Database Design",
+      items: [
+        "At least two Mongoose models",
+        "One relationship using ObjectId ref",
+        "Validation rules in schemas",
+        "Useful timestamps and ownership fields",
+      ],
+    },
+    {
+      title: "CRUD",
+      items: [
+        "Create, read, update, and delete one main resource",
+        "Only owner or admin can update/delete private resources",
+        "List page or endpoint with search/filter/sort/pagination",
+        "Clean handling for missing and invalid IDs",
+      ],
+    },
+    {
+      title: "API Quality",
+      items: [
+        "Consistent JSON response format",
+        "Correct HTTP status codes",
+        "Central async error handling",
+        "Validation errors returned clearly",
+      ],
+    },
+    {
+      title: "Security",
+      items: [
+        "No plain-text passwords",
+        "Secrets stored in .env",
+        "Role or ownership checks on protected actions",
+        "Basic rate limiting/security headers where applicable",
+      ],
+    },
+    {
+      title: "Professional Structure",
+      items: [
+        "Separate routes, controllers, models, middleware, utils/services",
+        "No large all-in-one server file",
+        "Readable names and predictable folder organization",
+        "No unused files or duplicate controllers",
+      ],
+    },
+  ];
+
+  const reviewChecklist = [
+    {
+      section: "Folder Structure",
+      checks: [
+        "server.js only starts the server",
+        "app.js only configures Express",
+        "routes only define URLs, methods, middleware, and controller names",
+        "controllers hold request-response logic",
+        "models define database structure",
+        "middleware holds reusable request guards",
+        "utils/services hold reusable business helpers",
+      ],
+    },
+    {
+      section: "Authentication Review",
+      checks: [
+        "Passwords are hashed before saving",
+        "Login uses bcrypt compare, not direct string comparison",
+        "JWT secret comes from environment variables",
+        "Protected routes reject guests",
+        "Logged-in users cannot access login/register again",
+        "Logout clears the cookie or invalidates the client session",
+      ],
+    },
+    {
+      section: "Authorization Review",
+      checks: [
+        "Student/user role cannot access admin routes",
+        "Users cannot edit or delete another user's resource",
+        "Admin override is intentional and easy to explain",
+        "Ownership is checked on the server, not trusted from the browser",
+      ],
+    },
+    {
+      section: "Database Review",
+      checks: [
+        "Schema fields have required validation where needed",
+        "Duplicate unique fields are handled gracefully",
+        "ObjectId refs are used correctly",
+        "populate is used only when the response needs related data",
+        "Invalid ObjectIds do not crash the app",
+      ],
+    },
+    {
+      section: "API Review",
+      checks: [
+        "API paths are REST-like and predictable",
+        "GET does not mutate data",
+        "POST creates data",
+        "PATCH updates partial data",
+        "DELETE removes data",
+        "Pagination meta is included for list endpoints",
+        "Errors use a consistent response shape",
+      ],
+    },
+    {
+      section: "Code Quality Review",
+      checks: [
+        "No repeated validation blocks when middleware/helper can be reused",
+        "No hardcoded secrets",
+        "No console logs containing sensitive data",
+        "Controller functions are short enough to explain",
+        "Variable names match the business domain",
+        "Dead files and unused imports are removed",
+      ],
+    },
+  ];
+
+  const scoring = [
+    ["Project structure", 10],
+    ["Authentication", 15],
+    ["Authorization and ownership", 15],
+    ["CRUD completeness", 15],
+    ["Database design", 10],
+    ["Validation and error handling", 10],
+    ["API quality", 10],
+    ["Security basics", 5],
+    ["Code clarity", 5],
+    ["README and explanation", 5],
+  ];
+
+  const commonMistakes = [
+    "Putting all routes and database logic inside server.js",
+    "Saving passwords without hashing",
+    "Trusting userId or role from req.body",
+    "Not checking ownership before update/delete",
+    "Using GET routes to delete or update data",
+    "Returning different JSON shapes from every endpoint",
+    "Not handling invalid MongoDB ObjectIds",
+    "Forgetting return before res.render or res.json after validation failure",
+    "Using vague names like data, temp, result everywhere",
+    "Not writing a README with setup and API details",
+  ];
+
+  const vivaQuestions = [
+    "Explain the complete request flow from browser form to MongoDB save.",
+    "Why do we separate routes and controllers?",
+    "Why should passwords be hashed instead of encrypted?",
+    "Why do we use select('+password') during login?",
+    "What is the difference between authentication and authorization?",
+    "How does your ownership check prevent another user from editing data?",
+    "What happens when a JWT is expired or invalid?",
+    "Why should secrets stay in .env?",
+    "How does your validation run before database logic?",
+    "Why does a list API need pagination?",
+    "When should you use populate?",
+    "What status code should be returned for validation error, unauthorized, forbidden, not found, and server error?",
+    "How would you debug a failing protected route?",
+    "Which part of your project are you most confident explaining from scratch?",
+  ];
+
+  const projectIdeas = [
+    "Learning management backend",
+    "Job portal backend",
+    "Event booking backend",
+    "Inventory management backend",
+    "Blog or publishing platform",
+    "Expense tracker backend",
+    "Student attendance backend",
+    "Clinic appointment backend",
+    "Restaurant order backend",
+    "Task/team management backend",
+  ];
+%>
+
+<section class="guidelines-hero">
+  <div>
+    <span>Backend Project Guidelines</span>
+    <h1>Build Your Own Backend Project</h1>
+    <p>
+      Use this page as the project requirement, review checklist, scoring rubric,
+      and viva preparation sheet. The goal is not just to finish features. The goal
+      is to explain every backend decision clearly.
+    </p>
+  </div>
+</section>
+
+<section class="guideline-band">
+  <div>
+    <strong>Minimum</strong>
+    <span>Auth + CRUD + MongoDB + APIs</span>
+  </div>
+  <div>
+    <strong>Review</strong>
+    <span>Structure, security, errors, validation</span>
+  </div>
+  <div>
+    <strong>Viva</strong>
+    <span>Explain how and why it works</span>
+  </div>
+</section>
+
+<section class="guidelines-section">
+  <div class="guidelines-heading">
+    <span>01</span>
+    <div>
+      <h2>Required Features</h2>
+      <p>Every student project must include these backend capabilities.</p>
+    </div>
+  </div>
+
+  <div class="guideline-grid">
+    <% featureRequirements.forEach((group) => { %>
+      <article class="guideline-card">
+        <h3><%= group.title %></h3>
+        <ul>
+          <% group.items.forEach((item) => { %>
+            <li><%= item %></li>
+          <% }) %>
+        </ul>
+      </article>
+    <% }) %>
+  </div>
+</section>
+
+<section class="guidelines-section">
+  <div class="guidelines-heading">
+    <span>02</span>
+    <div>
+      <h2>Review Checklist</h2>
+      <p>Use this during code review before accepting the project.</p>
+    </div>
+  </div>
+
+  <div class="review-stack">
+    <% reviewChecklist.forEach((group) => { %>
+      <article class="review-card">
+        <h3><%= group.section %></h3>
+        <div class="checklist">
+          <% group.checks.forEach((check) => { %>
+            <label>
+              <input type="checkbox">
+              <span><%= check %></span>
+            </label>
+          <% }) %>
+        </div>
+      </article>
+    <% }) %>
+  </div>
+</section>
+
+<section class="guidelines-section">
+  <div class="guidelines-heading">
+    <span>03</span>
+    <div>
+      <h2>Scoring Rubric</h2>
+      <p>Total score: 100 marks.</p>
+    </div>
+  </div>
+
+  <div class="rubric-table">
+    <table>
+      <thead>
+        <tr>
+          <th>Area</th>
+          <th>Marks</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% scoring.forEach(([area, marks]) => { %>
+          <tr>
+            <td><%= area %></td>
+            <td><strong><%= marks %></strong></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="guidelines-section">
+  <div class="guidelines-heading">
+    <span>04</span>
+    <div>
+      <h2>Common Mistakes</h2>
+      <p>These are the issues students should fix before submitting.</p>
+    </div>
+  </div>
+
+  <div class="mistake-list">
+    <% commonMistakes.forEach((mistake, index) => { %>
+      <div>
+        <strong><%= String(index + 1).padStart(2, "0") %></strong>
+        <p><%= mistake %></p>
+      </div>
+    <% }) %>
+  </div>
+</section>
+
+<section class="guidelines-section">
+  <div class="guidelines-heading">
+    <span>05</span>
+    <div>
+      <h2>Viva Questions</h2>
+      <p>Students should be able to answer these without reading code line by line.</p>
+    </div>
+  </div>
+
+  <div class="viva-grid">
+    <% vivaQuestions.forEach((question) => { %>
+      <article><%= question %></article>
+    <% }) %>
+  </div>
+</section>
+
+<section class="guidelines-section">
+  <div class="guidelines-heading">
+    <span>06</span>
+    <div>
+      <h2>Project Ideas</h2>
+      <p>Pick one idea and build it with the required backend structure.</p>
+    </div>
+  </div>
+
+  <div class="idea-grid">
+    <% projectIdeas.forEach((idea) => { %>
+      <div><%= idea %></div>
+    <% }) %>
+  </div>
+</section>
+
+<%- include("partials/footer") %>

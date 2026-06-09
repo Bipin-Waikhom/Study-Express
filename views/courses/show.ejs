@@ -1,0 +1,67 @@
+<%- include("../partials/header") %>
+
+<section class="course-detail-layout">
+  <div class="course-detail-main">
+    <div class="course-detail-image">
+      <% if (course.thumbnail) { %>
+        <img src="<%= course.thumbnail %>" alt="<%= course.title %>">
+      <% } else { %>
+        <div class="course-detail-placeholder">Study Technologies</div>
+      <% } %>
+    </div>
+
+    <div class="course-detail-content">
+      <div class="course-tags">
+        <span><%= course.category %></span>
+        <span><%= course.level %></span>
+        <span><%= course.isPublished ? "Published" : "Draft" %></span>
+      </div>
+
+      <h1><%= course.title %></h1>
+
+      <p class="course-detail-description">
+        <%= course.description %>
+      </p>
+
+      <div class="course-detail-grid">
+        <div>
+          <strong>Price</strong>
+          <p>₹<%= course.price %></p>
+        </div>
+
+        <div>
+          <strong>Duration</strong>
+          <p><%= course.duration %></p>
+        </div>
+
+        <div>
+          <strong>Created By</strong>
+          <p><%= course.createdBy ? course.createdBy.name : "Unknown" %></p>
+        </div>
+
+        <div>
+          <strong>Created At</strong>
+          <p><%= course.createdAt.toDateString() %></p>
+        </div>
+      </div>
+
+      <div class="course-detail-actions">
+        <a href="/courses" class="btn btn-secondary">Back to Courses</a>
+
+        <% if (canManage) { %>
+          <a href="/courses/<%= course._id %>/edit" class="btn">Edit Course</a>
+
+          <form 
+            action="/courses/<%= course._id %>/delete" 
+            method="POST"
+            onsubmit="return confirm('Are you sure you want to delete this course?')"
+          >
+            <button type="submit" class="btn danger-btn">Delete Course</button>
+          </form>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</section>
+
+<%- include("../partials/footer") %>

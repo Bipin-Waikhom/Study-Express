@@ -1,0 +1,73 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Study Express Backend API",
+    "version": "1.0.0",
+    "description": "Authentication, profile, course CRUD, analytics, ownership, and admin APIs."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5000"
+    }
+  ],
+  "paths": {
+    "/api/auth/register": {
+      "post": {
+        "summary": "Register a user"
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "summary": "Login a user"
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "summary": "Get current user"
+      },
+      "patch": {
+        "summary": "Update current user"
+      }
+    },
+    "/api/auth/password": {
+      "patch": {
+        "summary": "Change current user password"
+      }
+    },
+    "/api/courses": {
+      "get": {
+        "summary": "List published courses"
+      },
+      "post": {
+        "summary": "Create a course"
+      }
+    },
+    "/api/courses/my": {
+      "get": {
+        "summary": "List courses created by current user"
+      }
+    },
+    "/api/courses/stats": {
+      "get": {
+        "summary": "Get admin course analytics"
+      }
+    },
+    "/api/courses/{id}": {
+      "get": {
+        "summary": "Get one course"
+      },
+      "patch": {
+        "summary": "Update one course"
+      },
+      "delete": {
+        "summary": "Delete one course"
+      }
+    },
+    "/api/courses/{id}/publish": {
+      "patch": {
+        "summary": "Publish or unpublish a course"
+      }
+    }
+  }
+}
+

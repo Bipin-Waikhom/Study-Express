@@ -1,0 +1,145 @@
+<%- include("../partials/header") %>
+
+<section class="course-hero">
+  <div>
+    <span class="course-badge">Study Technologies Courses</span>
+    <h1>Explore Backend Courses</h1>
+    <p>
+      Browse Express.js, MongoDB, API development, authentication, and full-stack
+      learning modules built for practical backend training.
+    </p>
+  </div>
+
+  <% if (user && user.role === "admin") { %>
+    <a href="/courses/new" class="btn">Create New Course</a>
+  <% } %>
+</section>
+
+<section class="course-filter-card">
+  <form action="/courses" method="GET" class="course-filter-form">
+    <div class="form-group">
+      <label for="search">Search</label>
+      <input
+        type="text"
+        id="search"
+        name="search"
+        placeholder="Search course title..."
+        value="<%= query.search || '' %>"
+      >
+    </div>
+
+    <div class="form-group">
+      <label for="category">Category</label>
+      <input
+        type="text"
+        id="category"
+        name="category"
+        placeholder="backend, frontend..."
+        value="<%= query.category || '' %>"
+      >
+    </div>
+
+    <div class="form-group">
+      <label for="level">Level</label>
+      <select id="level" name="level">
+        <option value="">All Levels</option>
+        <option value="beginner" <%= query.level === "beginner" ? "selected" : "" %>>Beginner</option>
+        <option value="intermediate" <%= query.level === "intermediate" ? "selected" : "" %>>Intermediate</option>
+        <option value="advanced" <%= query.level === "advanced" ? "selected" : "" %>>Advanced</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="sort">Sort</label>
+      <select id="sort" name="sort">
+        <option value="latest" <%= query.sort === "latest" ? "selected" : "" %>>Latest</option>
+        <option value="oldest" <%= query.sort === "oldest" ? "selected" : "" %>>Oldest</option>
+        <option value="price-low" <%= query.sort === "price-low" ? "selected" : "" %>>Price Low to High</option>
+        <option value="price-high" <%= query.sort === "price-high" ? "selected" : "" %>>Price High to Low</option>
+        <option value="title" <%= query.sort === "title" ? "selected" : "" %>>Title A-Z</option>
+      </select>
+    </div>
+
+    <button type="submit" class="btn">Apply</button>
+    <a href="/courses" class="btn btn-secondary">Reset</a>
+  </form>
+</section>
+
+<section class="course-result-info">
+  <p>
+    Showing <strong><%= courses.length %></strong> of <strong><%= total %></strong> courses.
+  </p>
+</section>
+
+<% if (courses.length === 0) { %>
+  <section class="empty-course-state">
+    <h2>No courses found</h2>
+    <p>Try changing your search or filter options.</p>
+  </section>
+<% } else { %>
+  <section class="course-grid">
+    <% courses.forEach((course) => { %>
+      <article class="course-card">
+        <div class="course-thumbnail">
+          <% if (course.thumbnail) { %>
+            <img src="<%= course.thumbnail %>" alt="<%= course.title %>">
+          <% } else { %>
+            <div class="course-placeholder">Study</div>
+          <% } %>
+        </div>
+
+        <div class="course-card-body">
+          <div class="course-tags">
+            <span><%= course.category %></span>
+            <span><%= course.level %></span>
+          </div>
+
+          <h2><%= course.title %></h2>
+
+          <p><%= course.description.substring(0, 130) %><%= course.description.length > 130 ? "..." : "" %></p>
+
+          <div class="course-meta">
+            <strong>₹<%= course.price %></strong>
+            <span><%= course.duration %></span>
+          </div>
+
+          <p class="course-author">
+            Created by <strong><%= course.createdBy ? course.createdBy.name : "Unknown" %></strong>
+          </p>
+
+          <a href="/courses/<%= course._id %>" class="btn full">View Course</a>
+        </div>
+      </article>
+    <% }) %>
+  </section>
+<% } %>
+
+<% if (totalPages > 1) { %>
+  <section class="pagination">
+    <% 
+      const queryWithoutPage = new URLSearchParams(query);
+      queryWithoutPage.delete("page");
+      const baseQuery = queryWithoutPage.toString();
+    %>
+
+    <% if (page > 1) { %>
+      <a href="/courses?page=<%= page - 1 %><%= baseQuery ? '&' + baseQuery : '' %>">Previous</a>
+    <% } %>
+
+    <% for (let i = 1; i <= totalPages; i++) { %>
+      <a 
+        href="/courses?page=<%= i %><%= baseQuery ? '&' + baseQuery : '' %>"
+        class="<%= page === i ? 'active' : '' %>"
+      >
+        <%= i %>
+      </a>
+    <% } %>
+
+    <% if (page < totalPages) { %>
+      <a href="/courses?page=<%= page + 1 %><%= baseQuery ? '&' + baseQuery : '' %>">Next</a>
+    <% } %>
+  </section>
+<% } %>
+
+<%- include("../partials/footer") %>
+
